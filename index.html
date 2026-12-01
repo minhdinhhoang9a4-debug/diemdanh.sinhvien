@@ -1,0 +1,1620 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hệ thống Quản lý điểm danh hoạt động Đoàn - Hội Trường Cao đẳng Cần Thơ</title>
+  
+  <link rel="icon" type="image/png" href="images/logo.png">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  
+  <script src="https://cdn.jsdelivr.net/npm/easyqrcodejs@4.4.1/dist/easy.qrcode.min.js"></script>
+
+  <style>
+    body { background-color: #f4f6f9; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    .card { border-radius: 10px; border: none; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+    .kpi-card { transition: transform 0.2s; }
+    .kpi-card:hover { transform: translateY(-3px); }
+    
+    #loginOverlay {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(15, 23, 42, 0.9); z-index: 990;
+      display: flex; align-items: center; justify-content: center;
+      background-image:url('images/truong.jpg');
+      background-size:cover; background-position:center;
+    }
+    .nav-pills .nav-link.active { background-color: #0d6efd; font-weight: bold; }
+    .nav-pills .nav-link { color: #495057; font-weight: 500; border-radius: 8px; }
+    .map-picker { height: 280px; width: 100%; border-radius: 8px; border: 1px solid #ced4da; z-index: 1; }
+
+    .google-pagination { display: flex; align-items: flex-end; justify-content: center; gap: 2px; font-family: Arial, sans-serif; user-select: none; }
+    .google-logo-text { font-size: 1.8rem; font-weight: bold; line-height: 1; }
+    .page-item-google { display: flex; flex-direction: column; align-items: center; cursor: pointer; text-decoration: none; padding: 0 4px; }
+    .page-item-google .num-text { font-size: 0.85rem; color: #4285f4; margin-top: 2px; }
+    .page-item-google.active .num-text { color: #202124; font-weight: bold; }
+    .btn-next-google { font-size: 0.95rem; color: #4285f4; cursor: pointer; text-decoration: none; margin-left: 10px; display: flex; align-items: center; gap: 4px; font-weight: 500; }
+  </style>
+</head>
+<body>
+
+  <!-- MÀN HÌNH ĐĂNG NHẬP -->
+  <div id="loginOverlay" class="d-none">
+    <div class="card p-4 shadow-lg" style="width: 100%; max-width: 400px;">
+      <div class="text-center mb-4">
+        <i class="bi bi-shield-lock-fill text-primary display-4"></i>
+        <h4 class="fw-bold mt-2">ĐĂNG NHẬP HỆ THỐNG</h4>
+        <p class="text-muted small">Hệ thống Quản lý điểm danh hoạt động <br> của Đoàn Thanh niên - Hội Sinh viên <br> Trường Cao đẳng Cần Thơ</p>
+      </div>
+      <form id="loginForm">
+        <div class="mb-3">
+          <label class="form-label font-weight-bold">Tài khoản</label>
+          <input type="text" id="loginUser" class="form-control" placeholder="Nhập tên tài khoản" required autocomplete="username">
+        </div>
+        <div class="mb-4">
+          <label class="form-label font-weight-bold">Mật khẩu</label>
+          <input type="password" id="loginPass" class="form-control" placeholder="Nhập mật khẩu" required autocomplete="current-password">
+        </div>
+        <button type="submit" id="btnLoginSubmit" class="btn btn-primary w-100 py-2 fw-bold">ĐĂNG NHẬP</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- GIAO DIỆN CHÍNH -->
+  <div id="adminApp" class="d-none">
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
+      <div class="container-fluid">
+        <a class="navbar-brand fw-bold" href="#"><i class="bi bi-qr-code-scan me-2"></i>Hệ thống Quản lý điểm danh hoạt động <br>của Đoàn Thanh niên - Hội Sinh viên Trường Cao đẳng Cần Thơ</a>
+        <div class="d-flex align-items-center gap-3">
+          <span class="text-white small" id="currentUserDisplay"><i class="bi bi-person-circle me-1"></i> Xin chào</span>
+          <button class="btn btn-outline-light btn-sm" onclick="logout('manual')">
+            <i class="bi bi-box-arrow-right me-1"></i> Đăng xuất
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <div class="container-fluid my-4 px-4">
+      <div class="row g-3 mb-4">
+        <div class="col-md-3">
+          <div class="card kpi-card bg-primary text-white p-3">
+            <div class="d-flex justify-content-between align-items-center">
+              <div>
+                <h6 class="mb-0 text-white-50">Tổng Hoạt Động</h6>
+                <h2 class="fw-bold mb-0" id="kpiTotalEvents">0</h2>
+              </div>
+              <i class="bi bi-calendar-event display-5 opacity-50"></i>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div class="card kpi-card bg-success text-white p-3">
+            <div class="d-flex justify-content-between align-items-center">
+              <div>
+                <h6 class="mb-0 text-white-50">Đang Mở</h6>
+                <h2 class="fw-bold mb-0" id="kpiOpenEvents">0</h2>
+              </div>
+              <i class="bi bi-door-open display-5 opacity-50"></i>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div class="card kpi-card bg-secondary text-white p-3">
+            <div class="d-flex justify-content-between align-items-center">
+              <div>
+                <h6 class="mb-0 text-white-50">Đã Khóa</h6>
+                <h2 class="fw-bold mb-0" id="kpiCloseEvents">0</h2>
+              </div>
+              <i class="bi bi-lock display-5 opacity-50"></i>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-3">
+          <div class="card kpi-card bg-info text-white p-3">
+            <div class="d-flex justify-content-between align-items-center">
+              <div>
+                <h6 class="mb-0 text-white-50">Lượt Điểm Danh</h6>
+                <h2 class="fw-bold mb-0" id="kpiTotalAttendance">0</h2>
+              </div>
+              <i class="bi bi-people display-5 opacity-50"></i>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MENU NGUYÊN BẢN CÓ TAB THỐNG KÊ TOP -->
+      <ul class="nav nav-pills mb-3 bg-white p-2 rounded shadow-sm" id="pills-tab" role="tablist">
+        <li class="nav-item" role="presentation">
+          <button class="nav-link active" id="pills-events-tab" data-bs-toggle="pill" data-bs-target="#pills-events" type="button" role="tab">
+            <i class="bi bi-list-task me-1"></i> Quản Lý Hoạt Động
+          </button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" id="pills-attendance-tab" data-bs-toggle="pill" data-bs-target="#pills-attendance" type="button" role="tab" onclick="resetAttendanceView()">
+            <i class="bi bi-journal-check me-1"></i> Dữ Liệu Điểm Danh
+          </button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" id="pills-topstudents-tab" data-bs-toggle="pill" data-bs-target="#pills-topstudents" type="button" role="tab" onclick="loadTopStudentsTable()">
+            <i class="bi bi-trophy-fill me-1 text-warning"></i> Thống Kê Top Sinh Viên
+          </button>
+        </li>
+        <li class="nav-item" id="tabAccountsItem" role="presentation">
+          <button class="nav-link" id="pills-accounts-tab" data-bs-toggle="pill" data-bs-target="#pills-accounts" type="button" role="tab" onclick="loadAccountsTable()">
+            <i class="bi bi-people-fill me-1"></i> Quản Lý Tài Khoản
+          </button>
+        </li>
+      </ul>
+
+      <div class="tab-content" id="pills-tabContent">
+        
+        <!-- TAB 1: QUẢN LÝ HOẠT ĐỘNG -->
+        <div class="tab-pane fade show active" id="pills-events" role="tabpanel">
+          <div class="card">
+            <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+              <h5 class="fw-bold mb-0 text-primary"><i class="bi bi-calendar-check me-2"></i>Danh Sách Hoạt Động</h5>
+              <div class="d-flex align-items-center gap-2">
+                <input type="text" id="searchEventTableInput" class="form-control form-control-sm w-auto" placeholder="Tìm kiếm hoạt động..." onkeyup="onSearchEventTable()">
+                <button class="btn btn-primary btn-sm text-nowrap" data-bs-toggle="modal" data-bs-target="#modalCreateEvent">
+                  <i class="bi bi-plus-lg me-1"></i> Tạo Hoạt Động Mới
+                </button>
+              </div>
+            </div>
+            <div class="card-body p-0">
+              <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>Mã SK</th>
+                      <th>Tên Hoạt Động</th>
+                      <th>Ngày</th>
+                      <th>Khung Giờ</th>
+                      <th>Giới Hạn/Thiết Bị</th>
+                      <th>Trạng Thái</th>
+                      <th class="text-end">Thao Tác</th>
+                    </tr>
+                  </thead>
+                  <tbody id="eventTableBody">
+                    <tr><td colspan="7" class="text-center py-4 text-muted">Đang tải dữ liệu...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="card-footer bg-white py-3">
+              <div id="eventPagination" class="google-pagination"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: DỮ LIỆU ĐIỂM DANH -->
+        <div class="tab-pane fade" id="pills-attendance" role="tabpanel">
+          <div id="attendanceEventListView">
+            <div class="card">
+              <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h5 class="fw-bold mb-0 text-primary"><i class="bi bi-collection me-2"></i>Chọn Hoạt Động Để Xem Dữ Liệu Điểm Danh</h5>
+                <input type="text" id="searchActivityInput" class="form-control form-control-sm w-auto" placeholder="Tìm tên hoặc mã SK..." onkeyup="onSearchActivityList()">
+              </div>
+              <div class="card-body p-0">
+                <div class="table-responsive">
+                  <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                      <tr>
+                        <th>Mã SK</th>
+                        <th>Tên Hoạt Động</th>
+                        <th>Ngày Tổ Chức</th>
+                        <th>Khung Giờ</th>
+                        <th>Trạng Thái</th>
+                        <th class="text-end">Xem Dữ Liệu</th>
+                      </tr>
+                    </thead>
+                    <tbody id="attendanceActivityTableBody">
+                      <tr><td colspan="6" class="text-center py-4 text-muted">Đang tải danh sách hoạt động...</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <div class="card-footer bg-white py-3">
+                <div id="activityTablePagination" class="google-pagination"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="attendanceDetailView" class="d-none">
+            <div class="card">
+              <div class="card-header bg-white py-3">
+                <div class="row g-2 align-items-center">
+                  <div class="col-md-6 d-flex align-items-center gap-2">
+                    <button class="btn btn-sm btn-outline-secondary" onclick="backToActivityList()">
+                      <i class="bi bi-arrow-left me-1"></i> Quay lại
+                    </button>
+                    <h5 class="fw-bold mb-0 text-primary" id="selectedEventTitle"><i class="bi bi-person-lines-fill me-2"></i>Chi Tiết Điểm Danh</h5>
+                  </div>
+                  <div class="col-md-6">
+                    <div class="d-flex gap-2 justify-content-end">
+                      <input type="text" id="filterKeyword" class="form-control form-control-sm w-auto" placeholder="Tìm MSSV, Tên, Lớp..." onkeyup="filterAttendanceTable()">
+                      <button class="btn btn-sm btn-outline-success" onclick="exportCSV()">
+                        <i class="bi bi-file-earmark-excel me-1"></i> Xuất CSV
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              
+              <div class="card-body p-0">
+                <div class="table-responsive">
+                  <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                      <tr>
+                        <th>STT</th>
+                        <th>MSSV</th>
+                        <th>Họ và Tên</th>
+                        <th>Lớp</th>
+                        <th>Thời Gian</th>
+                        <th>Khoảng Cách</th>
+                        <th>Thiết bị (Device ID)</th>
+                        <th>Trạng Thái</th>
+                      </tr>
+                    </thead>
+                    <tbody id="attendanceDetailTableBody">
+                      <tr><td colspan="8" class="text-center py-4 text-muted">Vui lòng chọn một hoạt động để xem.</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="card-footer bg-white py-3">
+                <div id="attendanceDetailPagination" class="google-pagination"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: THỐNG KÊ TOP SINH VIÊN (BỔ SUNG BỘ LỌC TỪ NGÀY ĐẾN NGÀY) -->
+        <div class="tab-pane fade" id="pills-topstudents" role="tabpanel">
+          <div class="card">
+            <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+              <h5 class="fw-bold mb-0 text-primary"><i class="bi bi-trophy-fill text-warning me-2"></i>Bảng Xếp Hạng Sinh Viên Tích Cực Nhất</h5>
+              
+              <!-- THANH BỘ LỌC THỜI GIAN VÀ THỐNG KÊ -->
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                <div class="d-flex align-items-center gap-1">
+                  <span class="small fw-bold text-nowrap">Từ ngày:</span>
+                  <input type="date" id="topFromDate" class="form-control form-control-sm">
+                </div>
+                <div class="d-flex align-items-center gap-1">
+                  <span class="small fw-bold text-nowrap">Đến ngày:</span>
+                  <input type="date" id="topToDate" class="form-control form-control-sm">
+                </div>
+                <div class="d-flex align-items-center gap-1">
+                  <span class="small fw-bold text-nowrap">Hiển thị:</span>
+                  <select id="topLimitSelect" class="form-select form-select-sm w-auto">
+                    <option value="10" selected>Top 10</option>
+                    <option value="20">Top 20</option>
+                    <option value="50">Top 50</option>
+                    <option value="100">Top 100</option>
+                  </select>
+                </div>
+                <button class="btn btn-sm btn-primary text-nowrap" onclick="loadTopStudentsTable()">
+                  <i class="bi bi-funnel-fill me-1"></i> Thống kê
+                </button>
+                <button class="btn btn-sm btn-outline-secondary" onclick="clearTopFilter()" title="Xóa bộ lọc ngày">
+                  <i class="bi bi-arrow-counterclockwise"></i>
+                </button>
+              </div>
+            </div>
+            
+            <div class="card-body p-0">
+              <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th class="text-center" style="width: 80px;">Hạng</th>
+                      <th>MSSV</th>
+                      <th>Họ và Tên</th>
+                      <th>Lớp</th>
+                      <th class="text-end">Số Hoạt Động Tham Gia</th>
+                    </tr>
+                  </thead>
+                  <tbody id="topStudentsTableBody">
+                    <tr><td colspan="5" class="text-center py-4 text-muted">Đang tải dữ liệu xếp hạng...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: QUẢN LÝ TÀI KHOẢN -->
+        <div class="tab-pane fade" id="pills-accounts" role="tabpanel">
+          <div class="card">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+              <h5 class="fw-bold mb-0 text-primary"><i class="bi bi-person-gear me-2"></i>Danh Sách Tài Khoản</h5>
+              <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalCreateAccount">
+                <i class="bi bi-person-plus-fill me-1"></i> Thêm Tài Khoản Mới
+              </button>
+            </div>
+            <div class="card-body p-0">
+              <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>STT</th>
+                      <th>Tài khoản (User)</th>
+                      <th>Họ và Tên</th>
+                      <th>Quyền (Role)</th>
+                      <th>Mật khẩu</th>
+                      <th class="text-end">Thao Tác</th>
+                    </tr>
+                  </thead>
+                  <tbody id="accountTableBody">
+                    <tr><td colspan="6" class="text-center py-4 text-muted">Đang tải dữ liệu tài khoản...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL TẠO HOẠT ĐỘNG -->
+  <div class="modal fade" id="modalCreateEvent" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">Tạo Hoạt Động Mới</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <form id="createEventForm">
+          <div class="modal-body">
+            <div class="mb-3">
+              <label class="form-label fw-bold">Tên Hoạt Động</label>
+              <input type="text" id="tenHoatDong" class="form-control" required placeholder="Nhập tên hoạt động...">
+            </div>
+            <div class="row g-3 mb-3">
+              <div class="col-md-3">
+                <label class="form-label fw-bold">Ngày</label>
+                <input type="date" id="ngay" class="form-control" required>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label fw-bold">Giờ Mở</label>
+                <input type="time" id="gioMo" class="form-control" value="07:00" required>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label fw-bold">Giờ Đóng</label>
+                <input type="time" id="gioDong" class="form-control" value="11:30" required>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label fw-bold text-danger">Giới hạn/Thiết bị</label>
+                <input type="number" id="maxPerDevice" class="form-control" value="1" min="1" required title="Số lần tối đa 1 thiết bị được phép điểm danh">
+              </div>
+            </div>
+
+            <div class="mb-2 d-flex justify-content-between align-items-center">
+              <label class="form-label fw-bold mb-0"><i class="bi bi-geo-alt-fill text-danger"></i> Chấm địa điểm trên Bản Đồ:</label>
+              <button type="button" class="btn btn-sm btn-outline-primary" onclick="getGPSLocation('create')">
+                <i class="bi bi-crosshair"></i> Vị trí của tôi
+              </button>
+            </div>
+            <div id="createMap" class="map-picker mb-3"></div>
+
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label class="form-label fw-bold">Vĩ độ (Lat)</label>
+                <input type="text" id="lat" class="form-control" placeholder="10.014526" required>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-bold">Kinh độ (Lng)</label>
+                <input type="text" id="lng" class="form-control" placeholder="105.764325" required>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-bold">Bán kính cho phép (m)</label>
+                <input type="number" id="radius" class="form-control" value="100" required onchange="updateCircle('create')">
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy</button>
+            <button type="submit" id="btnSaveEvent" class="btn btn-primary">TẠO HOẠT ĐỘNG & TẠO QR</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL SỬA HOẠT ĐỘNG -->
+  <div class="modal fade" id="modalEditEvent" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">Sửa Hoạt Động</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <form id="editEventForm">
+          <input type="hidden" id="editEventId">
+          <div class="modal-body">
+            <div class="mb-3">
+              <label class="form-label fw-bold">Tên Hoạt Động</label>
+              <input type="text" id="editTenHoatDong" class="form-control" required>
+            </div>
+            <div class="row g-3 mb-3">
+              <div class="col-md-3">
+                <label class="form-label fw-bold">Ngày</label>
+                <input type="date" id="editNgay" class="form-control" required>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label fw-bold">Giờ Mở</label>
+                <input type="time" id="editGioMo" class="form-control" required>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label fw-bold">Giờ Đóng</label>
+                <input type="time" id="editGioDong" class="form-control" required>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label fw-bold text-danger">Giới hạn/Thiết bị</label>
+                <input type="number" id="editMaxPerDevice" class="form-control" min="1" required>
+              </div>
+            </div>
+
+            <div class="mb-2 d-flex justify-content-between align-items-center">
+              <label class="form-label fw-bold mb-0"><i class="bi bi-geo-alt-fill text-danger"></i> Thay đổi vị trí trên Bản Đồ:</label>
+              <button type="button" class="btn btn-sm btn-outline-primary" onclick="getGPSLocation('edit')">
+                <i class="bi bi-crosshair"></i> Vị trí của tôi
+              </button>
+            </div>
+            <div id="editMap" class="map-picker mb-3"></div>
+
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label class="form-label fw-bold">Vĩ độ (Lat)</label>
+                <input type="text" id="editLat" class="form-control" required>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-bold">Kinh độ (Lng)</label>
+                <input type="text" id="editLng" class="form-control" required>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-bold">Bán kính (m)</label>
+                <input type="number" id="editRadius" class="form-control" required onchange="updateCircle('edit')">
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy</button>
+            <button type="submit" id="btnUpdateEvent" class="btn btn-primary">LƯU THAY ĐỔI</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL TẠO TÀI KHOẢN -->
+  <div class="modal fade" id="modalCreateAccount" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">Thêm Tài Khoản Mới</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <form id="createAccountForm">
+          <div class="modal-body">
+            <div class="mb-3">
+              <label class="form-label fw-bold">Họ và Tên</label>
+              <input type="text" id="accFullName" class="form-control" placeholder="Nguyễn Văn A" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label fw-bold">Tài khoản (User)</label>
+              <input type="text" id="accUser" class="form-control" placeholder="quanly1" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label fw-bold">Mật khẩu</label>
+              <input type="password" id="accPass" class="form-control" placeholder="Mật khẩu" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label fw-bold">Phân quyền</label>
+              <select id="accRole" class="form-select" required>
+                <option value="manager" selected>Quản lý</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy</button>
+            <button type="submit" class="btn btn-primary">TẠO TÀI KHOẢN</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL SỬA TÀI KHOẢN -->
+  <div class="modal fade" id="modalEditAccount" tabindex="-1">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">Sửa Tài Khoản</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <form id="editAccountForm">
+          <div class="modal-body">
+            <div class="mb-3">
+              <label class="form-label fw-bold">Họ và Tên</label>
+              <input type="text" id="editAccFullName" class="form-control" required>
+            </div>
+            <div class="mb-3">
+              <label class="form-label fw-bold">Tài khoản (User)</label>
+              <input type="text" id="editAccUser" class="form-control" required readonly>
+            </div>
+            <div class="mb-3">
+              <label class="form-label fw-bold">Mật khẩu mới (Để trống nếu giữ nguyên)</label>
+              <input type="password" id="editAccPass" class="form-control" placeholder="Nhập mật khẩu mới">
+            </div>
+            <div class="mb-3">
+              <label class="form-label fw-bold">Phân quyền</label>
+              <select id="editAccRole" class="form-select" required>
+                <option value="manager">Quản lý</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy</button>
+            <button type="submit" class="btn btn-primary">LƯU CẬP NHẬT</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL XEM & IN MÃ QR -->
+  <div class="modal fade" id="modalShowQR" tabindex="-1">
+    <div class="modal-dialog text-center">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold" id="qrModalTitle">Mã QR Điểm Danh</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <div id="qrcodePrint" class="d-flex justify-content-center my-3"></div>
+          <div class="input-group mb-3">
+            <input type="text" id="qrDirectUrl" class="form-control form-control-sm" readonly>
+            <button class="btn btn-outline-primary btn-sm" onclick="copyQRLink()">
+              <i class="bi bi-clipboard"></i> Sao chép
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- JAVASCRIPT HỆ THỐNG -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbxUnKtU6laVszZ8yU6sJhjEOAfO72tipsCj4v5C8Hjn1RhBiSFAXhAqXC8Pp2Ex4AP8kg/exec";
+    const ATTENDANCE_BASE_URL = new URL('attendance.html', window.location.href).href;
+
+    let allEventsList = [];
+    let allAttendanceList = [];
+    let selectedEventId = null;
+
+    const PAGE_SIZE = 10;
+    let currentTablePage = 1;
+    let currentActivityListPage = 1;
+    let currentAttendanceDetailPage = 1;
+
+    let filteredTableEvents = [];
+    let filteredActivityListEvents = [];
+    let filteredAttendanceDetail = [];
+
+    const INACTIVITY_TIMEOUT = 30 * 60 * 1000;
+    let inactivityTimer = null;
+
+    let createMap, editMap;
+    let createMarker, editMarker;
+    let createCircle, editCircle;
+    const defaultCoords = [10.014526, 105.764325];
+
+    function cleanCoordinate(coordStr) {
+      if (coordStr === null || coordStr === undefined) return "";
+      let str = String(coordStr).replace(/,/g, '.').trim();
+      const parts = str.split('.');
+      if (parts.length > 2) {
+        str = parts[0] + '.' + parts.slice(1).join('');
+      }
+      return str;
+    }
+
+    document.getElementById('ngay').value = new Date().toISOString().split('T')[0];
+
+    document.addEventListener("DOMContentLoaded", () => {
+      const userSession = sessionStorage.getItem('currentUser');
+      if (userSession) {
+        setupUserSession();
+      } else {
+        document.getElementById('loginOverlay').classList.remove('d-none');
+      }
+      initMaps();
+    });
+
+    function setupUserSession() {
+      const currentUser = JSON.parse(sessionStorage.getItem('currentUser') || '{}');
+      const userRole = String(currentUser.role || '').toLowerCase();
+      const roleBadge = userRole === 'admin' 
+        ? '<span class="badge bg-danger ms-1">Admin</span>' 
+        : '<span class="badge bg-warning text-dark ms-1">Quản lý</span>';
+
+      document.getElementById('currentUserDisplay').innerHTML = `<i class="bi bi-person-circle me-1"></i> ${currentUser.fullName || currentUser.user || currentUser.username} ${roleBadge}`;
+      
+      applyRolePermissions(userRole);
+
+      document.getElementById('loginOverlay').classList.add('d-none');
+      document.getElementById('adminApp').classList.remove('d-none');
+      
+      loadDashboard();
+      if (userRole === 'admin') {
+        loadAccountsTable();
+      }
+      startInactivityTimer();
+    }
+
+    function applyRolePermissions(role) {
+      const tabAccountsItem = document.getElementById('tabAccountsItem');
+      if (role !== 'admin') {
+        tabAccountsItem.style.display = 'none';
+      } else {
+        tabAccountsItem.style.display = 'block';
+      }
+    }
+
+    function startInactivityTimer() {
+      resetInactivityTimer();
+      window.addEventListener('mousemove', resetInactivityTimer);
+      window.addEventListener('keypress', resetInactivityTimer);
+      window.addEventListener('click', resetInactivityTimer);
+      window.addEventListener('scroll', resetInactivityTimer);
+    }
+
+    function resetInactivityTimer() {
+      if (!sessionStorage.getItem('currentUser')) return;
+      clearTimeout(inactivityTimer);
+      inactivityTimer = setTimeout(() => {
+        logout('timeout');
+      }, INACTIVITY_TIMEOUT);
+    }
+
+    function stopInactivityTimer() {
+      clearTimeout(inactivityTimer);
+      window.removeEventListener('mousemove', resetInactivityTimer);
+      window.removeEventListener('keypress', resetInactivityTimer);
+      window.removeEventListener('click', resetInactivityTimer);
+      window.removeEventListener('scroll', resetInactivityTimer);
+    }
+
+    function logout(reason = 'manual') {
+      stopInactivityTimer();
+      sessionStorage.removeItem('currentUser');
+      document.getElementById('adminApp').classList.add('d-none');
+      document.getElementById('loginOverlay').classList.remove('d-none');
+      
+      if (reason === 'timeout') {
+        Swal.fire('Hết phiên làm việc', 'Tài khoản của bạn đã bị đăng xuất tự động do không hoạt động quá 30 phút.', 'warning');
+      }
+    }
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const u = document.getElementById('loginUser').value.trim();
+      const p = document.getElementById('loginPass').value.trim();
+      const btn = document.getElementById('btnLoginSubmit');
+
+      btn.disabled = true;
+      btn.innerText = "Đang xác thực...";
+
+      try {
+        const response = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ action: "login", username: u, password: p })
+        });
+
+        const result = await response.json();
+        btn.disabled = false;
+        btn.innerText = "ĐĂNG NHẬP";
+
+        if (result.success) {
+          const userData = result.user || result.data;
+          sessionStorage.setItem('currentUser', JSON.stringify(userData));
+          document.getElementById('loginForm').reset();
+          setupUserSession();
+          Swal.fire({ icon: 'success', title: 'Đăng nhập thành công!', timer: 1200, showConfirmButton: false });
+        } else {
+          Swal.fire('Đăng nhập thất bại', result.message || 'Sai tên tài khoản hoặc mật khẩu!', 'error');
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.innerText = "ĐĂNG NHẬP";
+        Swal.fire('Lỗi kết nối', 'Không thể kết nối đến máy thực hiện đăng nhập.', 'error');
+      }
+    });
+
+    function initMaps() {
+      createMap = L.map('createMap').setView(defaultCoords, 15);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(createMap);
+
+      createMarker = L.marker(defaultCoords, { draggable: true }).addTo(createMap);
+      createCircle = L.circle(defaultCoords, { radius: 100, color: '#0d6efd', fillColor: '#0d6efd', fillOpacity: 0.2 }).addTo(createMap);
+
+      createMarker.on('dragend', function (e) {
+        const coord = e.target.getLatLng();
+        setMapCoords('create', coord.lat, coord.lng);
+      });
+
+      createMap.on('click', function (e) {
+        createMarker.setLatLng(e.latlng);
+        setMapCoords('create', e.latlng.lat, e.latlng.lng);
+      });
+
+      editMap = L.map('editMap').setView(defaultCoords, 15);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(editMap);
+
+      editMarker = L.marker(defaultCoords, { draggable: true }).addTo(editMap);
+      editCircle = L.circle(defaultCoords, { radius: 100, color: '#0d6efd', fillColor: '#0d6efd', fillOpacity: 0.2 }).addTo(editMap);
+
+      editMarker.on('dragend', function (e) {
+        const coord = e.target.getLatLng();
+        setMapCoords('edit', coord.lat, coord.lng);
+      });
+
+      editMap.on('click', function (e) {
+        editMarker.setLatLng(e.latlng);
+        setMapCoords('edit', e.latlng.lat, e.latlng.lng);
+      });
+
+      document.getElementById('modalCreateEvent').addEventListener('shown.bs.modal', () => {
+        setTimeout(() => createMap.invalidateSize(), 200);
+      });
+
+      document.getElementById('modalEditEvent').addEventListener('shown.bs.modal', () => {
+        const lat = parseFloat(cleanCoordinate(document.getElementById('editLat').value)) || defaultCoords[0];
+        const lng = parseFloat(cleanCoordinate(document.getElementById('editLng').value)) || defaultCoords[1];
+        const radius = parseFloat(document.getElementById('editRadius').value) || 100;
+
+        if (editMap) {
+          editMap.invalidateSize();
+          editMap.setView([lat, lng], 16);
+          editMarker.setLatLng([lat, lng]);
+          editCircle.setLatLng([lat, lng]);
+          editCircle.setRadius(radius);
+        }
+      });
+
+      setMapCoords('create', defaultCoords[0], defaultCoords[1]);
+    }
+
+    function setMapCoords(type, lat, lng) {
+      const latFixed = parseFloat(lat).toFixed(6);
+      const lngFixed = parseFloat(lng).toFixed(6);
+
+      if (type === 'create') {
+        document.getElementById('lat').value = latFixed;
+        document.getElementById('lng').value = lngFixed;
+        createCircle.setLatLng([latFixed, lngFixed]);
+      } else {
+        document.getElementById('editLat').value = latFixed;
+        document.getElementById('editLng').value = lngFixed;
+        editCircle.setLatLng([latFixed, lngFixed]);
+      }
+    }
+
+    function updateCircle(type) {
+      if (type === 'create') {
+        const r = parseFloat(document.getElementById('radius').value) || 100;
+        createCircle.setRadius(r);
+      } else {
+        const r = parseFloat(document.getElementById('editRadius').value) || 100;
+        editCircle.setRadius(r);
+      }
+    }
+
+    function getGPSLocation(type) {
+      if (!navigator.geolocation) {
+        Swal.fire('Thất bại', 'Trình duyệt không hỗ trợ Geolocation!', 'error');
+        return;
+      }
+      Swal.fire({ title: 'Đang lấy vị trí...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+      navigator.geolocation.getCurrentPosition((pos) => {
+        Swal.close();
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        if (type === 'create') {
+          createMap.setView([lat, lng], 16);
+          createMarker.setLatLng([lat, lng]);
+          setMapCoords('create', lat, lng);
+        } else {
+          editMap.setView([lat, lng], 16);
+          editMarker.setLatLng([lat, lng]);
+          setMapCoords('edit', lat, lng);
+        }
+      }, (err) => {
+        Swal.fire('Không thể lấy vị trí', err.message, 'error');
+      }, { enableHighAccuracy: true });
+    }
+
+    async function safeFetchJson(url, options = {}) {
+      const response = await fetch(url, options);
+      const contentType = response.headers.get("content-type");
+      if (!response.ok || (contentType && contentType.includes("text/html"))) {
+        throw new Error(`Máy chủ trả về phản hồi không hợp lệ (${response.status}). Vui lòng kiểm tra lại API Apps Script.`);
+      }
+      return await response.json();
+    }
+
+    async function loadDashboard() {
+      await loadEvents();
+      await loadAttendanceData();
+    }
+
+    function normalizeEvent(e) {
+      const rawLat = e.lat !== undefined && e.lat !== '' ? e.lat : (e.latitude !== undefined ? e.latitude : '');
+      const rawLng = e.lng !== undefined && e.lng !== '' ? e.lng : (e.longitude !== undefined ? e.longitude : '');
+
+      return {
+        id: String(e.id || e.eventId || e.EventID || ''),
+        tenHoatDong: e.tenHoatDong || e.TenHoatDong || e.title || e.name || '',
+        ngay: e.ngay || e.Ngay || e.date || '',
+        gioMo: e.gioMo || e.GioMo || e.openTime || e.startTime || '',
+        gioDong: e.gioDong || e.GioDong || e.closeTime || e.endTime || '',
+        trangThai: (e.status === 'OPEN' || e.Status === 'OPEN' || e.status === 'Mở' || e.trangThai === 'Mở') ? 'Mở' : 'Khóa',
+        lat: cleanCoordinate(rawLat) || defaultCoords[0].toString(),
+        lng: cleanCoordinate(rawLng) || defaultCoords[1].toString(),
+        radius: parseFloat(e.radius || e.Radius) || 100,
+        maxPerDevice: Number(e.maxPerDevice || e.MaxPerDevice) || 1
+      };
+    }
+
+    function normalizeAttendance(a) {
+      return {
+        timestamp: a.timestamp || a.time || a.ThoiGian || '',
+        maSK: a.maSK || a.eventId || a.EventID || '',
+        mssv: a.mssv || a.studentId || '',
+        hoTen: a.hoTen || a.fullName || '',
+        lop: a.lop || a.class || '',
+        khoangCach: a.khoangCach !== undefined ? a.khoangCach : (a.distance !== undefined ? a.distance : ''),
+        trangThai: a.trangThai || a.status || 'Thành công',
+        deviceId: a.deviceId || a.DeviceId || 'Không xác định'
+      };
+    }
+
+    async function loadEvents() {
+      try {
+        const data = await safeFetchJson(`${API_URL}?action=events`);
+        if (data.success || Array.isArray(data.events) || Array.isArray(data.data)) {
+          const rawEvents = data.events || data.data || [];
+          allEventsList = rawEvents.map(normalizeEvent);
+          
+          allEventsList.sort((a, b) => {
+            const timeA = new Date(`${a.ngay} ${a.gioMo}`).getTime() || 0;
+            const timeB = new Date(`${b.ngay} ${b.gioMo}`).getTime() || 0;
+            if (timeA !== timeB) return timeB - timeA;
+            return String(b.id).localeCompare(String(a.id), undefined, { numeric: true });
+          });
+
+          filteredTableEvents = [...allEventsList];
+          filteredActivityListEvents = [...allEventsList];
+
+          currentTablePage = 1;
+          currentActivityListPage = 1;
+
+          renderEventsTablePage();
+          renderAttendanceActivityTablePage();
+          updateKPI();
+        } else {
+          document.getElementById('eventTableBody').innerHTML = `<tr><td colspan="7" class="text-center text-danger py-4">${data.message || 'Lỗi tải dữ liệu!'}</td></tr>`;
+        }
+      } catch (err) {
+        console.error(err);
+        document.getElementById('eventTableBody').innerHTML = `<tr><td colspan="7" class="text-center text-danger py-4">${err.message}</td></tr>`;
+      }
+    }
+
+    function onSearchEventTable() {
+      const q = document.getElementById('searchEventTableInput').value.toLowerCase().trim();
+      filteredTableEvents = allEventsList.filter(e => 
+        e.id.toLowerCase().includes(q) || 
+        e.tenHoatDong.toLowerCase().includes(q) || 
+        e.ngay.toLowerCase().includes(q)
+      );
+      currentTablePage = 1;
+      renderEventsTablePage();
+    }
+
+    function onSearchActivityList() {
+      const q = document.getElementById('searchActivityInput').value.toLowerCase().trim();
+      filteredActivityListEvents = allEventsList.filter(e => 
+        e.id.toLowerCase().includes(q) || 
+        e.tenHoatDong.toLowerCase().includes(q) || 
+        e.ngay.toLowerCase().includes(q)
+      );
+      currentActivityListPage = 1;
+      renderAttendanceActivityTablePage();
+    }
+
+    function renderEventsTablePage() {
+      const tbody = document.getElementById('eventTableBody');
+      const totalEvents = filteredTableEvents.length;
+
+      if (totalEvents === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="text-center py-4 text-muted">Không tìm thấy hoạt động nào.</td></tr>`;
+        document.getElementById('eventPagination').innerHTML = '';
+        return;
+      }
+
+      const startIndex = (currentTablePage - 1) * PAGE_SIZE;
+      const pageData = filteredTableEvents.slice(startIndex, startIndex + PAGE_SIZE);
+
+      tbody.innerHTML = pageData.map(e => {
+        const isOpen = (e.trangThai === 'Mở');
+        const toggleBtnText = isOpen ? '<i class="bi bi-lock-fill"></i> Khóa' : '<i class="bi bi-unlock-fill"></i> Mở';
+        const toggleBtnClass = isOpen ? 'btn-outline-secondary' : 'btn-outline-success';
+        
+        // Thoát ký tự dấu nháy đơn và ngoặc kép để tránh lỗi vỡ nút HTML
+        const safeTitle = String(e.tenHoatDong)
+          .replace(/&/g, '&amp;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, "\\'");
+
+        return `
+          <tr>
+            <td><span class="badge bg-light text-dark border">${e.id}</span></td>
+            <td class="fw-bold text-primary">${e.tenHoatDong}</td>
+            <td>${e.ngay}</td>
+            <td><small class="text-muted">${e.gioMo} - ${e.gioDong}</small></td>
+            <td><span class="badge bg-info text-dark">${e.maxPerDevice} lần</span></td>
+            <td>
+              ${isOpen ? '<span class="badge bg-success">Đang Mở</span>' : '<span class="badge bg-secondary">Đã Khóa</span>'}
+            </td>
+            <td class="text-end">
+              <button class="btn btn-sm ${toggleBtnClass} me-1" onclick="toggleEventStatus('${e.id}', '${e.trangThai}')" title="Thay đổi trạng thái">${toggleBtnText}</button>
+              <button class="btn btn-sm btn-outline-primary me-1" onclick="showQRModal('${e.id}', '${safeTitle}')"><i class="bi bi-qr-code"></i> Mã QR</button>
+              <button class="btn btn-sm btn-outline-warning me-1" onclick="openEditModal('${e.id}')"><i class="bi bi-pencil"></i> Sửa</button>
+              <button class="btn btn-sm btn-outline-danger" onclick="deleteEvent('${e.id}')"><i class="bi bi-trash"></i></button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      renderGooglePagination('eventPagination', totalEvents, currentTablePage, (page) => {
+        currentTablePage = page;
+        renderEventsTablePage();
+      });
+    }
+
+    function renderAttendanceActivityTablePage() {
+      const tbody = document.getElementById('attendanceActivityTableBody');
+      const totalEvents = filteredActivityListEvents.length;
+
+      if (totalEvents === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-muted">Không tìm thấy hoạt động nào.</td></tr>`;
+        document.getElementById('activityTablePagination').innerHTML = '';
+        return;
+      }
+
+      const startIndex = (currentActivityListPage - 1) * PAGE_SIZE;
+      const pageData = filteredActivityListEvents.slice(startIndex, startIndex + PAGE_SIZE);
+
+      tbody.innerHTML = pageData.map(e => `
+        <tr>
+          <td><span class="badge bg-primary fs-6">${e.id}</span></td>
+          <td class="fw-bold text-dark">${e.tenHoatDong}</td>
+          <td>${e.ngay}</td>
+          <td><small class="text-muted">${e.gioMo} - ${e.gioDong}</small></td>
+          <td>
+            ${e.trangThai === 'Mở' ? '<span class="badge bg-success">Đang Mở</span>' : '<span class="badge bg-secondary">Đã Khóa</span>'}
+          </td>
+          <td class="text-end">
+            <button class="btn btn-sm btn-primary fw-bold px-3" onclick="selectActivity('${e.id}', '${e.tenHoatDong}')">
+              <i class="bi bi-eye me-1"></i> Xem danh sách
+            </button>
+          </td>
+        </tr>
+      `).join('');
+
+      renderGooglePagination('activityTablePagination', totalEvents, currentActivityListPage, (page) => {
+        currentActivityListPage = page;
+        renderAttendanceActivityTablePage();
+      });
+    }
+
+    function renderGooglePagination(containerId, totalItems, currentPage, onPageChange) {
+      const totalPages = Math.ceil(totalItems / PAGE_SIZE);
+      const container = document.getElementById(containerId);
+
+      if (totalPages <= 1) {
+        container.innerHTML = '';
+        return;
+      }
+
+      let html = `<span class="google-logo-text text-primary"></span>`;
+      
+      for (let i = 1; i <= totalPages; i++) {
+        const activeClass = i === currentPage ? 'active' : '';
+        html += `
+          <a class="page-item-google ${activeClass}" onclick="window['${containerId}_changePage'](${i})">
+            <span class="num-text">${i}</span>
+          </a>
+        `;
+      }
+
+      html += `<span class="google-logo-text text-danger me-2"></span>`;
+
+      if (currentPage < totalPages) {
+        html += `
+          <a class="btn-next-google" onclick="window['${containerId}_changePage'](${currentPage + 1})">
+            Tiếp <i class="bi bi-chevron-right"></i>
+          </a>
+        `;
+      }
+
+      container.innerHTML = html;
+      window[`${containerId}_changePage`] = onPageChange;
+    }
+
+    async function toggleEventStatus(eventId, currentStatus) {
+      const targetEvent = allEventsList.find(e => String(e.id) === String(eventId));
+      if (!targetEvent) return;
+
+      const newStatus = (currentStatus === 'Mở') ? 'Khóa' : 'Mở';
+
+      Swal.fire({
+        title: 'Đang cập nhật...',
+        text: `Đang đổi trạng thái sang ${newStatus}...`,
+        allowOutsideClick: false,
+        didOpen: () => Swal.showLoading()
+      });
+
+      const payload = {
+        action: "toggleStatus",
+        id: eventId,
+        eventId: eventId,
+        trangThai: newStatus,
+        status: newStatus === 'Mở' ? 'OPEN' : 'CLOSE'
+      };
+
+      try {
+        const response = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload)
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+          targetEvent.trangThai = newStatus;
+
+          Swal.fire({
+            icon: 'success',
+            title: 'Thành công!',
+            text: `Đã ${newStatus.toLowerCase()} hoạt động "${targetEvent.tenHoatDong}".`,
+            timer: 1500,
+            showConfirmButton: false
+          });
+
+          renderEventsTablePage();
+          renderAttendanceActivityTablePage();
+          updateKPI();
+        } else {
+          Swal.fire('Lỗi', result.message || 'Không thể cập nhật trạng thái', 'error');
+        }
+      } catch (err) {
+        console.error("Lỗi cập nhật trạng thái:", err);
+        Swal.fire('Lỗi', 'Không thể kết nối đến máy chủ Google Apps Script', 'error');
+      }
+    }
+
+    async function loadAttendanceData() {
+      try {
+        const data = await safeFetchJson(`${API_URL}?action=attendance`);
+        if (data.success || Array.isArray(data.attendance) || Array.isArray(data.data)) {
+          const rawAttendance = data.attendance || data.data || [];
+          allAttendanceList = rawAttendance.map(normalizeAttendance);
+          updateKPI();
+          if (selectedEventId) {
+            renderAttendanceDetailTablePage();
+          }
+        }
+      } catch (err) {
+        console.error("Lỗi lấy dữ liệu điểm danh:", err);
+      }
+    }
+
+    // XỬ LÝ THỐNG KÊ TOP SV CÓ LỌC THEO KHOẢNG NGÀY TỪ ... ĐẾN ...
+    async function loadTopStudentsTable() {
+      const tbody = document.getElementById('topStudentsTableBody');
+      const limitSelect = document.getElementById('topLimitSelect');
+      const fromDateInput = document.getElementById('topFromDate');
+      const toDateInput = document.getElementById('topToDate');
+
+      const limit = limitSelect ? limitSelect.value : 10;
+      const fromDate = fromDateInput ? fromDateInput.value : '';
+      const toDate = toDateInput ? toDateInput.value : '';
+
+      tbody.innerHTML = `<tr><td colspan="5" class="text-center py-4 text-muted">Đang tải dữ liệu xếp hạng...</td></tr>`;
+
+      try {
+        let fetchUrl = `${API_URL}?action=topStudents&limit=${limit}`;
+        if (fromDate) fetchUrl += `&fromDate=${encodeURIComponent(fromDate)}`;
+        if (toDate) fetchUrl += `&toDate=${encodeURIComponent(toDate)}`;
+
+        const data = await safeFetchJson(fetchUrl);
+        const list = data.data || [];
+
+        if (data.success && Array.isArray(list)) {
+          if (list.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="5" class="text-center py-4 text-muted">Chưa có dữ liệu sinh viên điểm danh trong khoảng thời gian này.</td></tr>`;
+            return;
+          }
+
+          tbody.innerHTML = list.map((item, index) => {
+            let rankBadge = `<span class="badge bg-secondary rounded-circle">${index + 1}</span>`;
+            if (index === 0) rankBadge = `<span class="badge bg-warning text-dark fs-6"><i class="bi bi-trophy-fill"></i> 1</span>`;
+            else if (index === 1) rankBadge = `<span class="badge bg-light text-dark border fs-6"><i class="bi bi-trophy-fill text-secondary"></i> 2</span>`;
+            else if (index === 2) rankBadge = `<span class="badge bg-light text-dark border fs-6"><i class="bi bi-trophy-fill text-danger"></i> 3</span>`;
+
+            return `
+              <tr>
+                <td class="text-center">${rankBadge}</td>
+                <td><span class="badge bg-light text-dark border fw-bold">${item.mssv}</span></td>
+                <td class="fw-bold text-primary">${item.hoTen}</td>
+                <td><span class="badge bg-light text-secondary border">${item.lop}</span></td>
+                <td class="text-end fw-bold text-success fs-6">${item.count} hoạt động</td>
+              </tr>
+            `;
+          }).join('');
+        } else {
+          tbody.innerHTML = `<tr><td colspan="5" class="text-center text-danger py-4">${data.message || 'Lỗi tải danh sách top sinh viên!'}</td></tr>`;
+        }
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5" class="text-center text-danger py-4">Không thể kết nối đến máy chủ lấy dữ liệu Thống kê.</td></tr>`;
+      }
+    }
+
+    function clearTopFilter() {
+      document.getElementById('topFromDate').value = '';
+      document.getElementById('topToDate').value = '';
+      loadTopStudentsTable();
+    }
+
+    function updateKPI() {
+      document.getElementById('kpiTotalEvents').innerText = allEventsList.length;
+      document.getElementById('kpiOpenEvents').innerText = allEventsList.filter(e => e.trangThai === 'Mở').length;
+      document.getElementById('kpiCloseEvents').innerText = allEventsList.filter(e => e.trangThai !== 'Mở').length;
+      document.getElementById('kpiTotalAttendance').innerText = allAttendanceList.length;
+    }
+
+    function selectActivity(eventId, eventName) {
+      selectedEventId = eventId;
+      document.getElementById('selectedEventTitle').innerHTML = `<i class="bi bi-person-lines-fill me-2"></i>Chi Tiết Điểm Danh: <span class="text-dark">${eventName} (${eventId})</span>`;
+      document.getElementById('attendanceEventListView').classList.add('d-none');
+      document.getElementById('attendanceDetailView').classList.remove('d-none');
+      
+      filterAttendanceTable();
+    }
+
+    function backToActivityList() {
+      selectedEventId = null;
+      document.getElementById('attendanceDetailView').classList.add('d-none');
+      document.getElementById('attendanceEventListView').classList.remove('d-none');
+    }
+
+    function resetAttendanceView() {
+      backToActivityList();
+    }
+
+    function filterAttendanceTable() {
+      if (!selectedEventId) return;
+      const kw = document.getElementById('filterKeyword').value.toLowerCase().trim();
+      
+      const baseList = allAttendanceList.filter(a => String(a.maSK).trim().toLowerCase() === String(selectedEventId).trim().toLowerCase());
+      
+      filteredAttendanceDetail = baseList.filter(a => 
+        a.mssv.toLowerCase().includes(kw) ||
+        a.hoTen.toLowerCase().includes(kw) ||
+        a.lop.toLowerCase().includes(kw) ||
+        a.timestamp.toLowerCase().includes(kw) ||
+        a.deviceId.toLowerCase().includes(kw)
+      );
+
+      currentAttendanceDetailPage = 1;
+      renderAttendanceDetailTablePage();
+    }
+
+    function renderAttendanceDetailTablePage() {
+      const tbody = document.getElementById('attendanceDetailTableBody');
+      const totalItems = filteredAttendanceDetail.length;
+
+      if (totalItems === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" class="text-center py-4 text-muted">Không tìm thấy sinh viên nào điểm danh.</td></tr>`;
+        document.getElementById('attendanceDetailPagination').innerHTML = '';
+        return;
+      }
+
+      const startIndex = (currentAttendanceDetailPage - 1) * PAGE_SIZE;
+      const pageData = filteredAttendanceDetail.slice(startIndex, startIndex + PAGE_SIZE);
+
+      tbody.innerHTML = pageData.map((a, index) => `
+        <tr>
+          <td>${startIndex + index + 1}</td>
+          <td><span class="badge bg-light text-dark border fw-bold">${a.mssv}</span></td>
+          <td class="fw-bold text-primary">${a.hoTen}</td>
+          <td><span class="badge bg-light text-secondary border">${a.lop}</span></td>
+          <td><small class="text-muted"><i class="bi bi-clock me-1"></i>${a.timestamp}</small></td>
+          <td>${a.khoangCach ? a.khoangCach + ' m' : 'N/A'}</td>
+          <td><small class="text-muted text-break">${a.deviceId}</small></td>
+          <td><span class="badge bg-success"><i class="bi bi-check-circle me-1"></i> ${a.trangThai || 'Thành công'}</span></td>
+        </tr>
+      `).join('');
+
+      renderGooglePagination('attendanceDetailPagination', totalItems, currentAttendanceDetailPage, (page) => {
+        currentAttendanceDetailPage = page;
+        renderAttendanceDetailTablePage();
+      });
+    }
+
+    function exportCSV() {
+      if (!selectedEventId) return;
+      const filtered = allAttendanceList.filter(a => String(a.maSK).trim().toLowerCase() === String(selectedEventId).trim().toLowerCase());
+      if (filtered.length === 0) {
+        Swal.fire('Thông báo', 'Không có dữ liệu để xuất file!', 'info');
+        return;
+      }
+
+      let csv = "\uFEFFMã SK,MSSV,Họ Tên,Lớp,Thời Gian,Khoảng Cách (m),Device ID,Trạng Thái\n";
+      filtered.forEach(a => {
+        csv += `"${a.maSK}","${a.mssv}","${a.hoTen}","${a.lop}","${a.timestamp}","${a.khoangCach}","${a.deviceId}","${a.trangThai}"\n`;
+      });
+
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.setAttribute("download", `DiemDanh_${selectedEventId}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    document.getElementById('createEventForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btnSaveEvent');
+      btn.disabled = true;
+      btn.innerText = "Đang tạo...";
+
+      const payload = {
+        action: "createEvent",
+        tenHoatDong: document.getElementById('tenHoatDong').value.trim(),
+        ngay: document.getElementById('ngay').value,
+        gioMo: document.getElementById('gioMo').value,
+        gioDong: document.getElementById('gioDong').value,
+        lat: cleanCoordinate(document.getElementById('lat').value),
+        lng: cleanCoordinate(document.getElementById('lng').value),
+        radius: document.getElementById('radius').value,
+        maxPerDevice: document.getElementById('maxPerDevice').value
+      };
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload)
+        });
+        const result = await res.json();
+        btn.disabled = false;
+        btn.innerText = "TẠO HOẠT ĐỘNG & TẠO QR";
+
+        if (result.success) {
+          bootstrap.Modal.getInstance(document.getElementById('modalCreateEvent')).hide();
+          document.getElementById('createEventForm').reset();
+          Swal.fire('Thành công!', 'Tạo hoạt động mới thành công.', 'success');
+          loadDashboard();
+        } else {
+          Swal.fire('Lỗi', result.message || 'Không thể tạo hoạt động', 'error');
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.innerText = "TẠO HOẠT ĐỘNG & TẠO QR";
+        Swal.fire('Lỗi', 'Không thể gửi dữ liệu lên máy chủ', 'error');
+      }
+    });
+
+    function openEditModal(eventId) {
+      const event = allEventsList.find(e => String(e.id) === String(eventId));
+      if (!event) {
+        Swal.fire('Lỗi', 'Không tìm thấy thông tin hoạt động!', 'error');
+        return;
+      }
+
+      document.getElementById('editEventId').value = event.id;
+      document.getElementById('editTenHoatDong').value = event.tenHoatDong;
+      document.getElementById('editNgay').value = event.ngay;
+      document.getElementById('editGioMo').value = event.gioMo;
+      document.getElementById('editGioDong').value = event.gioDong;
+      document.getElementById('editRadius').value = event.radius || 100;
+      document.getElementById('editMaxPerDevice').value = event.maxPerDevice || 1;
+
+      const lat = parseFloat(cleanCoordinate(event.lat)) || defaultCoords[0];
+      const lng = parseFloat(cleanCoordinate(event.lng)) || defaultCoords[1];
+      
+      document.getElementById('editLat').value = lat.toFixed(6);
+      document.getElementById('editLng').value = lng.toFixed(6);
+
+      const modalEl = document.getElementById('modalEditEvent');
+      const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+      modal.show();
+    }
+
+    document.getElementById('editEventForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btnUpdateEvent');
+      btn.disabled = true;
+      btn.innerText = "Đang lưu...";
+
+      const payload = {
+        action: "updateEvent",
+        eventId: document.getElementById('editEventId').value,
+        id: document.getElementById('editEventId').value,
+        tenHoatDong: document.getElementById('editTenHoatDong').value.trim(),
+        ngay: document.getElementById('editNgay').value,
+        gioMo: document.getElementById('editGioMo').value,
+        gioDong: document.getElementById('editGioDong').value,
+        lat: cleanCoordinate(document.getElementById('editLat').value),
+        lng: cleanCoordinate(document.getElementById('editLng').value),
+        radius: document.getElementById('editRadius').value,
+        maxPerDevice: document.getElementById('editMaxPerDevice').value
+      };
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload)
+        });
+        const result = await res.json();
+        btn.disabled = false;
+        btn.innerText = "LƯU THAY ĐỔI";
+
+        if (result.success) {
+          bootstrap.Modal.getInstance(document.getElementById('modalEditEvent')).hide();
+          Swal.fire('Cập nhật thành công!', '', 'success');
+          loadDashboard();
+        } else {
+          Swal.fire('Lỗi', result.message || 'Cập nhật thất bại', 'error');
+        }
+      } catch (err) {
+        btn.disabled = false;
+        btn.innerText = "LƯU THAY ĐỔI";
+        Swal.fire('Lỗi', 'Lỗi kết nối máy chủ', 'error');
+      }
+    });
+
+    async function deleteEvent(eventId) {
+      const confirm = await Swal.fire({
+        title: 'Xác nhận xóa?',
+        text: `Bạn có chắc chắn muốn xóa hoạt động ${eventId}?`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Xóa ngay',
+        cancelButtonText: 'Hủy'
+      });
+
+      if (confirm.isConfirmed) {
+        try {
+          const res = await fetch(API_URL, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ action: "deleteEvent", eventId: eventId, id: eventId })
+          });
+          const result = await res.json();
+          if (result.success) {
+            Swal.fire('Đã xóa', 'Hoạt động đã được xóa thành công', 'success');
+            loadDashboard();
+          } else {
+            Swal.fire('Lỗi', result.message, 'error');
+          }
+        } catch (err) {
+          Swal.fire('Lỗi', 'Không thể kết nối máy chủ', 'error');
+        }
+      }
+    }
+
+    function showQRModal(eventId, eventName) {
+      const directUrl = `${ATTENDANCE_BASE_URL}?id=${eventId}`;
+      document.getElementById('qrModalTitle').innerText = `QR: ${eventName}`;
+      document.getElementById('qrDirectUrl').value = directUrl;
+
+      const container = document.getElementById('qrcodePrint');
+      container.innerHTML = '';
+      
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(container, {
+          text: directUrl,
+          width: 220,
+          height: 220,
+          colorDark: "#000000",
+          colorLight: "#ffffff",
+          correctLevel: QRCode.CorrectLevel ? QRCode.CorrectLevel.H : 2
+        });
+      } else {
+        container.innerHTML = `<p class="text-danger">Không thể tải thư viện QR Code!</p>`;
+      }
+
+      const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('modalShowQR'));
+      modal.show();
+    }
+
+    function copyQRLink() {
+      const input = document.getElementById('qrDirectUrl');
+      input.select();
+      navigator.clipboard.writeText(input.value);
+      Swal.fire({ icon: 'success', title: 'Đã sao chép liên kết!', timer: 1000, showConfirmButton: false });
+    }
+
+    async function loadAccountsTable() {
+      const tbody = document.getElementById('accountTableBody');
+      tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-muted">Đang tải danh sách tài khoản...</td></tr>`;
+
+      try {
+        const data = await safeFetchJson(`${API_URL}?action=getAccounts`);
+        const accountsList = data.accounts || data.data || [];
+
+        if (data.success && Array.isArray(accountsList)) {
+          if (accountsList.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-muted">Chưa có tài khoản nào.</td></tr>`;
+            return;
+          }
+
+          tbody.innerHTML = accountsList.map((acc, index) => {
+            const username = acc.username || acc.user || '';
+            const role = String(acc.role || '').toLowerCase();
+            return `
+              <tr>
+                <td>${index + 1}</td>
+                <td class="fw-bold">${username}</td>
+                <td>${acc.fullName || ''}</td>
+                <td>${role === 'admin' ? '<span class="badge bg-danger">Admin</span>' : '<span class="badge bg-warning text-dark">Quản lý</span>'}</td>
+                <td><code>••••••••</code></td>
+                <td class="text-end">
+                  <button class="btn btn-sm btn-outline-warning me-1" onclick="openEditAccountModal('${username}', '${acc.fullName || ''}', '${role}')"><i class="bi bi-pencil"></i> Sửa</button>
+                  <button class="btn btn-sm btn-outline-danger" onclick="deleteAccount('${username}')" ${username === 'admin' ? 'disabled' : ''}><i class="bi bi-trash"></i></button>
+                </td>
+              </tr>
+            `;
+          }).join('');
+        } else {
+          tbody.innerHTML = `<tr><td colspan="6" class="text-center text-danger py-4">${data.message || 'Không thể tải tài khoản'}</td></tr>`;
+        }
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="6" class="text-center text-danger py-4">Lỗi kết nối máy chủ</td></tr>`;
+      }
+    }
+
+    document.getElementById('createAccountForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const u = document.getElementById('accUser').value.trim();
+      const p = document.getElementById('accPass').value.trim();
+      const fullName = document.getElementById('accFullName').value.trim();
+      const role = document.getElementById('accRole').value;
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "createAccount",
+            username: u,
+            password: p,
+            fullName: fullName,
+            role: role
+          })
+        });
+
+        const result = await res.json();
+        if (result.success) {
+          bootstrap.Modal.getInstance(document.getElementById('modalCreateAccount')).hide();
+          document.getElementById('createAccountForm').reset();
+          Swal.fire('Thành công', 'Đã thêm tài khoản mới', 'success');
+          loadAccountsTable();
+        } else {
+          Swal.fire('Lỗi', result.message || 'Tạo tài khoản thất bại', 'error');
+        }
+      } catch (err) {
+        Swal.fire('Lỗi', 'Không thể kết nối máy chủ', 'error');
+      }
+    });
+
+    function openEditAccountModal(username, fullName, role) {
+      document.getElementById('editAccUser').value = username;
+      document.getElementById('editAccFullName').value = fullName;
+      document.getElementById('editAccPass').value = '';
+      document.getElementById('editAccRole').value = role;
+
+      const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEditAccount'));
+      modal.show();
+    }
+
+    document.getElementById('editAccountForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const u = document.getElementById('editAccUser').value;
+      const fullName = document.getElementById('editAccFullName').value.trim();
+      const role = document.getElementById('editAccRole').value;
+      const newPass = document.getElementById('editAccPass').value.trim();
+
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "updateAccount",
+            username: u,
+            fullName: fullName,
+            role: role,
+            password: newPass
+          })
+        });
+
+        const result = await res.json();
+        if (result.success) {
+          bootstrap.Modal.getInstance(document.getElementById('modalEditAccount')).hide();
+          Swal.fire('Thành công', 'Đã cập nhật thông tin tài khoản', 'success');
+          loadAccountsTable();
+        } else {
+          Swal.fire('Lỗi', result.message || 'Lưu thất bại', 'error');
+        }
+      } catch (err) {
+        Swal.fire('Lỗi', 'Không thể kết nối máy chủ', 'error');
+      }
+    });
+
+    async function deleteAccount(username) {
+      if (username === 'admin') {
+        Swal.fire('Lỗi', 'Không thể xóa tài khoản Admin gốc!', 'error');
+        return;
+      }
+
+      const confirm = await Swal.fire({
+        title: 'Xóa tài khoản?',
+        text: `Xác nhận xóa tài khoản ${username}?`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Xóa'
+      });
+
+      if (confirm.isConfirmed) {
+        try {
+          const res = await fetch(API_URL, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ action: "deleteAccount", username: username })
+          });
+
+          const result = await res.json();
+          if (result.success) {
+            Swal.fire('Đã xóa', 'Tài khoản đã được xóa thành công', 'success');
+            loadAccountsTable();
+          } else {
+            Swal.fire('Lỗi', result.message, 'error');
+          }
+        } catch (err) {
+          Swal.fire('Lỗi', 'Không thể kết nối máy chủ', 'error');
+        }
+      }
+    }
+  </script>
+</body>
+</html>

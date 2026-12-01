@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hệ thống Quản lý điểm danh hoạt động của Đoàn Thanh niên - Hội Sinh viên Trường Cao đẳng Cần Thơ</title>
+  <link rel="icon" type="image/png" href="images/logo.png">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css" rel="stylesheet">
+  <style>
+    body { background-color: #f4f6f9; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    .card-custom { border: none; border-radius: 15px; box-shadow: 0 8px 24px rgba(0,0,0,0.08); }
+    .header-logo { max-height: 80px; object-fit: contain; }
+    .badge-gps { font-size: 0.85rem; padding: 6px 12px; border-radius: 20px; cursor: pointer; }
+  </style>
+</head>
+<body>
+
+  <div class="container py-4">
+    <div class="row justify-content-center">
+      <div class="col-md-6 col-lg-5">
+        
+        <!-- Header Panel -->
+        <div class="card card-custom p-4 text-center mb-3">
+          <img src="images/logo.jpg" alt="Logo Cần Thơ" class="header-logo mx-auto mb-2" onerror="this.src='https://via.placeholder.com/150x80?text=CTC+LOGO'">
+          <h5 class="fw-bold text-primary mb-1">ĐOÀN THANH NIÊN - HỘI SINH VIÊN <br> TRƯỜNG CAO ĐẲNG CẦN THƠ</h5>
+          <p class="text-muted small mb-0">Hệ thống điểm danh hoạt động trực tuyến<br>(Dành cho người chưa có MSSV)</p>
+        </div>
+
+        <!-- Event Information Panel -->
+        <div class="card card-custom p-4 mb-3">
+          <h6 class="text-secondary fw-semibold text-uppercase mb-3">Thông tin hoạt động</h6>
+          <h5 id="eventTitle" class="text-dark fw-bold mb-3">Đang tải thông tin...</h5>
+          
+          <div class="d-flex justify-content-between mb-2">
+            <span class="text-muted">Ngày diễn ra:</span>
+            <span id="eventDate" class="fw-medium">--/--/----</span>
+          </div>
+          <div class="d-flex justify-content-between mb-2">
+            <span class="text-muted">Khung giờ:</span>
+            <span id="eventTime" class="fw-medium">--:-- - --:--</span>
+          </div>
+          <div class="d-flex justify-content-between align-items-center">
+            <span class="text-muted">Vị trí GPS:</span>
+            <span id="gpsStatus" class="badge bg-secondary badge-gps" onclick="requestLocation()" title="Bấm để tải lại vị trí">Đang xác thực...</span>
+          </div>
+        </div>
+
+        <!-- Guest Input Form -->
+        <div class="card card-custom p-4">
+          <form id="guestCheckinForm">
+            <div class="mb-3">
+              <label for="hoTenInput" class="form-label fw-bold">Họ và Tên <span class="text-danger">*</span></label>
+              <input type="text" class="form-control form-control-lg" id="hoTenInput" placeholder="Nhập đầy đủ họ và tên..." required autocomplete="off">
+            </div>
+
+            <div class="mb-3">
+              <label for="lopInput" class="form-label fw-bold">Lớp / Khóa <span class="text-danger">*</span></label>
+              <input type="text" class="form-control form-control-lg" id="lopInput" placeholder="Ví dụ: Việt Nam học B K50" required autocomplete="off">
+            </div>
+
+            <button type="submit" id="btnSubmit" class="btn btn-primary btn-lg w-100 fw-bold">
+              XÁC NHẬN ĐIỂM DANH
+            </button>
+            
+            <p class="text-muted small mt-3 mb-0">
+              Hệ thống yêu cầu bật Vị trí (GPS) mới có thể điểm danh. Nếu thiết bị bạn chưa bật GPS thì vui lòng vào cài đặt để bật chức năng GPS cho trình duyệt và làm mới lại trang Web
+            </p>
+
+            <hr class="my-3">
+            <p class="mb-0 text-center fw-bold small">
+              Bạn là Sinh viên có MSSV? 
+              <a href="#" id="linkToAttendance1" class="text-primary text-decoration-underline">
+                Bấm vào đây để điểm danh MSSV
+              </a>
+            </p>
+          </form>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbxUnKtU6laVszZ8yU6sJhjEOAfO72tipsCj4v5C8Hjn1RhBiSFAXhAqXC8Pp2Ex4AP8kg/exec";
+
+    let currentParams = {};
+    let userLocation = { lat: null, lng: null };
+
+    // Hàm tạo / lấy DeviceId
+    function getDeviceId() {
+      let devId = localStorage.getItem('app_device_id');
+      if (!devId) {
+        devId = 'DEV-' + Math.random().toString(36).substring(2, 10).toUpperCase() + '-' + Date.now().toString(36).toUpperCase();
+        localStorage.setItem('app_device_id', devId);
+      }
+      return devId;
+    }
+
+    document.addEventListener("DOMContentLoaded", async () => {
+      const urlParams = new URLSearchParams(window.location.search);
+      currentParams.eventId = urlParams.get('eventId') || urlParams.get('id') || urlParams.get('event_id');
+      currentParams.token = urlParams.get('token') || '';
+
+      const linkBtn = document.getElementById('linkToAttendance1');
+      if (currentParams.eventId && linkBtn) {
+        linkBtn.href = `attendance.html?id=${encodeURIComponent(currentParams.eventId)}`;
+      } else if (linkBtn) {
+        linkBtn.href = `attendance.html`;
+      }
+
+      if (!currentParams.eventId) {
+        Swal.fire({
+          title: 'Lỗi URL',
+          text: 'Mã QR không hợp lệ hoặc thiếu Mã sự kiện!',
+          icon: 'error',
+          allowOutsideClick: false
+        });
+        document.getElementById('btnSubmit').disabled = true;
+        return;
+      }
+
+      requestLocation();
+      await fetchEventDetails(currentParams.eventId);
+    });
+
+    function getFreshLocation() {
+      return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) {
+          reject(new Error("Thiết bị không hỗ trợ GPS"));
+          return;
+        }
+
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            userLocation.lat = pos.coords.latitude;
+            userLocation.lng = pos.coords.longitude;
+            resolve(userLocation);
+          },
+          (err) => reject(err),
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
+      });
+    }
+
+    async function requestLocation() {
+      const gpsStatus = document.getElementById('gpsStatus');
+      gpsStatus.className = "badge bg-warning text-dark badge-gps";
+      gpsStatus.innerText = "Đang lấy GPS...";
+
+      try {
+        await getFreshLocation();
+        gpsStatus.className = "badge bg-success badge-gps";
+        gpsStatus.innerText = "Đã định vị GPS (Nhấn để cập nhật)";
+      } catch (err) {
+        userLocation.lat = null;
+        userLocation.lng = null;
+        gpsStatus.className = "badge bg-danger badge-gps";
+        gpsStatus.innerText = "Chưa bật GPS (Bấm vào đây để thử lại)";
+      }
+    }
+
+    async function fetchEventDetails(eventId) {
+      try {
+        const res = await fetch(`${API_URL}?action=event&eventId=${encodeURIComponent(eventId)}`);
+        const result = await res.json();
+        
+        if (result.success && result.data) {
+          const data = result.data;
+          document.getElementById('eventTitle').innerText = data.tenHoatDong;
+          document.getElementById('eventDate').innerText = data.ngay;
+          document.getElementById('eventTime').innerText = `${data.gioMo} - ${data.gioDong}`;
+        } else {
+          document.getElementById('eventTitle').innerText = `Mã sự kiện: ${eventId}`;
+        }
+      } catch (err) {
+        document.getElementById('eventTitle').innerText = `Mã sự kiện: ${eventId}`;
+      }
+    }
+
+    document.getElementById('guestCheckinForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      const btnSubmit = document.getElementById('btnSubmit');
+      btnSubmit.disabled = true;
+      btnSubmit.innerText = "Đang kiểm tra GPS & Điểm danh...";
+
+      try {
+        await getFreshLocation();
+      } catch (err) {
+        Swal.fire({
+          title: 'Lỗi GPS',
+          text: 'Vui lòng bật định vị GPS trên điện thoại và cho phép trình duyệt truy cập vị trí trước khi điểm danh!',
+          icon: 'warning'
+        });
+        btnSubmit.disabled = false;
+        btnSubmit.innerText = "XÁC NHẬN ĐIỂM DANH";
+        requestLocation();
+        return;
+      }
+
+      const hoTen = document.getElementById('hoTenInput').value.trim();
+      const lop = document.getElementById('lopInput').value.trim();
+
+      const payload = {
+        action: "checkin_guest",
+        eventId: currentParams.eventId,
+        hoTen: hoTen,
+        lop: lop,
+        lat: userLocation.lat,
+        lng: userLocation.lng,
+        deviceId: getDeviceId() // Truyền Device ID
+      };
+
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+
+        const result = await res.json();
+
+        if (result.success) {
+          Swal.fire({
+            icon: 'success',
+            title: 'Điểm Danh Thành Công!',
+            html: `<b>Họ tên:</b> ${hoTen}<br>` +
+                  `<b>Lớp / Đơn vị:</b> ${lop}<br>` +
+                  `<b>Thời gian:</b> ${result.time || new Date().toLocaleTimeString('vi-VN')}`,
+            confirmButtonText: 'Đóng'
+          });
+          
+          document.getElementById('guestCheckinForm').reset();
+        } else {
+          Swal.fire('Thất bại', result.message || 'Có lỗi xảy ra!', 'error');
+        }
+      } catch (err) {
+        Swal.fire('Lỗi kết nối', 'Gửi dữ liệu điểm danh không thành công!', 'error');
+      } finally {
+        btnSubmit.disabled = false;
+        btnSubmit.innerText = "XÁC NHẬN ĐIỂM DANH";
+      }
+    });
+  </script>
+</body>
+</html>
