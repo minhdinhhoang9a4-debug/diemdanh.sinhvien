@@ -656,6 +656,8 @@
       document.getElementById('currentUserDisplay').innerHTML = `<i class="bi bi-person-circle me-1"></i> ${currentUser.fullName || currentUser.user || currentUser.username} ${roleBadge}`;
       
       applyRolePermissions(userRole);
+      // Luôn mở menu "Quản Lý Hoạt Động" sau khi đăng nhập (không giữ tab của phiên trước)
+      showDefaultTab();
 
       document.getElementById('loginOverlay').classList.add('d-none');
       document.getElementById('adminApp').classList.remove('d-none');
@@ -700,9 +702,21 @@
       window.removeEventListener('scroll', resetInactivityTimer);
     }
 
+    function showDefaultTab() {
+      const eventsTabBtn = document.getElementById('pills-events-tab');
+      if (eventsTabBtn && typeof bootstrap !== 'undefined') {
+        bootstrap.Tab.getOrCreateInstance(eventsTabBtn).show();
+      }
+      backToActivityList();
+    }
+
     function logout(reason = 'manual') {
       stopInactivityTimer();
       sessionStorage.removeItem('currentUser');
+      // Xóa dữ liệu của phiên trước để tài khoản sau không nhìn thấy
+      allAccountsList = [];
+      document.getElementById('accountTableBody').innerHTML = `<tr><td colspan="6" class="text-center py-4 text-muted">Đang tải dữ liệu tài khoản...</td></tr>`;
+      showDefaultTab();
       document.getElementById('adminApp').classList.add('d-none');
       document.getElementById('loginOverlay').classList.remove('d-none');
       
@@ -936,9 +950,24 @@
       return (Date.now() - created.getTime()) / (24 * 60 * 60 * 1000);
     }
 
-    function isEventDeleteLocked(event) {
+    // Số lượt sinh viên đã điểm danh của một hoạt động
+    function getEventAttendanceCount(eventId) {
+      const key = String(eventId).trim().toLowerCase();
+      return allAttendanceList.filter(a => String(a.maSK).trim().toLowerCase() === key).length;
+    }
+
+    // Trả về danh sách lý do không được xóa (rỗng = Quản lý được xóa bình thường)
+    function getDeleteLockReasons(event) {
+      const reasons = [];
       const days = getDaysSinceCreated(event);
-      return days !== null && days > DELETE_LOCK_DAYS;
+      if (days !== null && days > DELETE_LOCK_DAYS) reasons.push(`đã tạo quá ${DELETE_LOCK_DAYS} ngày`);
+      const count = getEventAttendanceCount(event.id);
+      if (count > 0) reasons.push(`đã có ${count} lượt sinh viên điểm danh`);
+      return reasons;
+    }
+
+    function isEventDeleteLocked(event) {
+      return getDeleteLockReasons(event).length > 0;
     }
 
     function normalizeAttendance(a) {
@@ -1026,6 +1055,7 @@
         const isOpen = (e.trangThai === 'Mở');
         const toggleBtnText = isOpen ? '<i class="bi bi-lock-fill"></i> Khóa' : '<i class="bi bi-unlock-fill"></i> Mở';
         const toggleBtnClass = isOpen ? 'btn-outline-secondary' : 'btn-outline-success';
+        const lockText = getDeleteLockReasons(e).join(' và ');
         
         // Thoát ký tự dấu nháy đơn và ngoặc kép để tránh lỗi vỡ nút HTML
         const safeTitle = String(e.tenHoatDong)
@@ -1047,10 +1077,10 @@
               <button class="btn btn-sm ${toggleBtnClass} me-1" onclick="toggleEventStatus('${e.id}', '${e.trangThai}')" title="Thay đổi trạng thái">${toggleBtnText}</button>
               <button class="btn btn-sm btn-outline-primary me-1" onclick="showQRModal('${e.id}', '${safeTitle}')"><i class="bi bi-qr-code"></i> Mã QR</button>
               <button class="btn btn-sm btn-outline-warning me-1" onclick="openEditModal('${e.id}')"><i class="bi bi-pencil"></i> Sửa</button>
-              ${isEventDeleteLocked(e) && isAdmin
-                ? `<button class="btn btn-sm btn-outline-danger" onclick="deleteEvent('${e.id}')" title="Đã quá ${DELETE_LOCK_DAYS} ngày - Admin cần xác nhận mật khẩu để xóa"><i class="bi bi-shield-lock"></i></button>`
-                : isEventDeleteLocked(e)
-                ? `<span class="d-inline-block" tabindex="0" title="Đã quá ${DELETE_LOCK_DAYS} ngày kể từ khi tạo, không thể xóa"><button class="btn btn-sm btn-outline-secondary" disabled style="pointer-events: none;"><i class="bi bi-lock-fill"></i></button></span>`
+              ${lockText && isAdmin
+                ? `<button class="btn btn-sm btn-outline-danger" onclick="deleteEvent('${e.id}')" title="Hoạt động ${lockText} - Admin cần xác nhận mật khẩu để xóa"><i class="bi bi-shield-lock"></i></button>`
+                : lockText
+                ? `<span class="d-inline-block" tabindex="0" title="Hoạt động ${lockText}, không thể xóa"><button class="btn btn-sm btn-outline-secondary" disabled style="pointer-events: none;"><i class="bi bi-lock-fill"></i></button></span>`
                 : `<button class="btn btn-sm btn-outline-danger" onclick="deleteEvent('${e.id}')" title="Xóa hoạt động"><i class="bi bi-trash"></i></button>`}
             </td>
           </tr>
@@ -1193,6 +1223,8 @@
           const rawAttendance = data.attendance || data.data || [];
           allAttendanceList = rawAttendance.map(normalizeAttendance);
           updateKPI();
+          // Vẽ lại bảng hoạt động để cập nhật trạng thái khóa xóa theo số lượt điểm danh
+          renderEventsTablePage();
           if (selectedEventId) {
             renderAttendanceDetailTablePage();
           }
@@ -1475,11 +1507,12 @@
 
     async function deleteEvent(eventId) {
       const targetEvent = allEventsList.find(e => String(e.id) === String(eventId));
-      const locked = targetEvent && isEventDeleteLocked(targetEvent);
+      const lockText = targetEvent ? getDeleteLockReasons(targetEvent).join(' và ') : '';
+      const locked = !!lockText;
       const eventLabel = targetEvent ? `"${targetEvent.tenHoatDong}" (${eventId})` : eventId;
 
       if (locked && !isCurrentUserAdmin()) {
-        Swal.fire('Không thể xóa', `Hoạt động ${eventLabel} đã được tạo quá ${DELETE_LOCK_DAYS} ngày nên không được phép xóa. Bạn có thể chuyển sang trạng thái Khóa, hoặc liên hệ Admin nếu cần xóa.`, 'warning');
+        Swal.fire('Không thể xóa', `Hoạt động ${eventLabel} ${lockText} nên không được phép xóa. Bạn có thể chuyển sang trạng thái Khóa, hoặc liên hệ Admin nếu cần xóa.`, 'warning');
         return;
       }
 
@@ -1488,7 +1521,7 @@
         // Admin xóa hoạt động quá hạn: bắt buộc nhập lại mật khẩu, máy chủ sẽ xác thực
         confirm = await Swal.fire({
           title: 'Xác nhận quyền Admin',
-          html: `Hoạt động ${eventLabel} đã tạo quá <b>${DELETE_LOCK_DAYS} ngày</b>.<br>Nhập mật khẩu Admin để xác nhận xóa.`,
+          html: `Hoạt động ${eventLabel} <b>${lockText}</b>.<br>Nhập mật khẩu Admin để xác nhận xóa.`,
           icon: 'warning',
           input: 'password',
           inputPlaceholder: 'Mật khẩu Admin',
@@ -1502,7 +1535,7 @@
       } else {
         confirm = await Swal.fire({
           title: 'Xác nhận xóa?',
-          text: `Bạn có chắc chắn muốn xóa hoạt động ${eventLabel}? Lưu ý: sau ${DELETE_LOCK_DAYS} ngày kể từ khi tạo, hoạt động sẽ không thể xóa nữa.`,
+          text: `Bạn có chắc chắn muốn xóa hoạt động ${eventLabel}? Lưu ý: hoạt động đã có sinh viên điểm danh hoặc tạo quá ${DELETE_LOCK_DAYS} ngày sẽ không thể xóa.`,
           icon: 'warning',
           showCancelButton: true,
           confirmButtonText: 'Xóa ngay',
@@ -1512,9 +1545,28 @@
 
       if (confirm.isConfirmed) {
         const payload = { action: "deleteEvent", eventId: eventId, id: eventId, username: getCurrentUsername() };
-        if (locked) payload.password = confirm.value;
 
         Swal.fire({ title: 'Đang xóa...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+        // Hoạt động bị khóa: xác thực lại mật khẩu Admin qua chức năng đăng nhập sẵn có của máy chủ
+        if (locked) {
+          try {
+            const verifyRes = await fetch(API_URL, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify({ action: "login", username: getCurrentUsername(), password: confirm.value })
+            });
+            const verify = await verifyRes.json();
+            const verifiedUser = verify.user || verify.data || {};
+            if (!verify.success || String(verifiedUser.role || '').toLowerCase() !== 'admin') {
+              Swal.fire('Xác thực thất bại', 'Mật khẩu không đúng hoặc tài khoản không có quyền Admin!', 'error');
+              return;
+            }
+          } catch (err) {
+            Swal.fire('Lỗi', 'Không thể kết nối máy chủ để xác thực', 'error');
+            return;
+          }
+        }
 
         try {
           const res = await fetch(API_URL, {
