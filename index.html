@@ -597,7 +597,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
   <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbx2BcerNOnpRqWejb0V9GqMrkc_wfosARbTh_79pvf_GGx18SrovNWqC_JnZqnm4XFr/exec";
+    const API_URL = "https://script.google.com/macros/s/AKfycbxsVGhJygMHEnY5U3ciMlOAVJS7xnbkwzgSEDlkXi0zJeoXXL2AOyfJyoITLVS_2JDQMQ/exec";
     const ATTENDANCE_BASE_URL = new URL('attendance.html', window.location.href).href;
 
     let allEventsList = [];
@@ -1228,9 +1228,12 @@
           if (selectedEventId) {
             renderAttendanceDetailTablePage();
           }
+          return true;
         }
+        return false;
       } catch (err) {
         console.error("Lỗi lấy dữ liệu điểm danh:", err);
+        return false;
       }
     }
 
@@ -1507,6 +1510,21 @@
 
     async function deleteEvent(eventId) {
       const targetEvent = allEventsList.find(e => String(e.id) === String(eventId));
+      if (!targetEvent) {
+        Swal.fire('Lỗi', 'Không tìm thấy hoạt động!', 'error');
+        return;
+      }
+
+      // Tải lại dữ liệu điểm danh MỚI NHẤT trước khi kiểm tra
+      // (sinh viên có thể vừa điểm danh trong lúc trang quản trị đang mở)
+      Swal.fire({ title: 'Đang kiểm tra dữ liệu điểm danh...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+      const refreshed = await loadAttendanceData();
+      Swal.close();
+      if (!refreshed) {
+        Swal.fire('Không thể kiểm tra', 'Không tải được dữ liệu điểm danh mới nhất nên chưa thể xóa. Vui lòng thử lại.', 'error');
+        return;
+      }
+
       const lockText = targetEvent ? getDeleteLockReasons(targetEvent).join(' và ') : '';
       const locked = !!lockText;
       const eventLabel = targetEvent ? `"${targetEvent.tenHoatDong}" (${eventId})` : eventId;
@@ -1548,35 +1566,46 @@
 
         Swal.fire({ title: 'Đang xóa...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
-        // Hoạt động bị khóa: xác thực lại mật khẩu Admin qua chức năng đăng nhập sẵn có của máy chủ
-        if (locked) {
-          try {
-            const verifyRes = await fetch(API_URL, {
-              method: "POST",
-              headers: { "Content-Type": "text/plain;charset=utf-8" },
-              body: JSON.stringify({ action: "login", username: getCurrentUsername(), password: confirm.value })
-            });
-            const verify = await verifyRes.json();
-            const verifiedUser = verify.user || verify.data || {};
-            if (!verify.success || String(verifiedUser.role || '').toLowerCase() !== 'admin') {
-              Swal.fire('Xác thực thất bại', 'Mật khẩu không đúng hoặc tài khoản không có quyền Admin!', 'error');
-              return;
-            }
-          } catch (err) {
-            Swal.fire('Lỗi', 'Không thể kết nối máy chủ để xác thực', 'error');
-            return;
-          }
-        }
+        // Hoạt động bị khóa: gửi kèm mật khẩu Admin để MÁY CHỦ xác thực
+        if (locked) payload.password = confirm.value;
 
         try {
-          const res = await fetch(API_URL, {
-            method: "POST",
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify(payload)
-          });
-          const result = await res.json();
+          const sendDelete = async (body) => {
+            const res = await fetch(API_URL, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify(body)
+            });
+            return res.json();
+          };
+
+          let result = await sendDelete(payload);
+
+          // Máy chủ phát hiện khóa mà giao diện chưa biết (vd: chỉ có khách mời điểm danh)
+          if (!result.success && result.locked && !payload.password && isCurrentUserAdmin()) {
+            const retry = await Swal.fire({
+              title: 'Xác nhận quyền Admin',
+              html: `${result.message}<br>Nhập mật khẩu Admin để xác nhận xóa.`,
+              icon: 'warning',
+              input: 'password',
+              inputPlaceholder: 'Mật khẩu Admin',
+              inputAttributes: { autocomplete: 'current-password' },
+              showCancelButton: true,
+              confirmButtonText: 'Xác nhận xóa',
+              cancelButtonText: 'Hủy',
+              confirmButtonColor: '#dc3545',
+              inputValidator: (v) => !v ? 'Vui lòng nhập mật khẩu!' : undefined
+            });
+            if (!retry.isConfirmed) return;
+            Swal.fire({ title: 'Đang xóa...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            result = await sendDelete({ ...payload, password: retry.value });
+          }
+
           if (result.success) {
             Swal.fire('Đã xóa', 'Hoạt động đã được xóa thành công', 'success');
+            loadDashboard();
+          } else if (result.locked) {
+            Swal.fire('Không thể xóa', result.message, 'warning');
             loadDashboard();
           } else {
             Swal.fire('Lỗi', result.message, 'error');
