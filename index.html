@@ -597,14 +597,17 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
   <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbxUnKtU6laVszZ8yU6sJhjEOAfO72tipsCj4v5C8Hjn1RhBiSFAXhAqXC8Pp2Ex4AP8kg/exec";
+    const API_URL = "https://script.google.com/macros/s/AKfycbx2BcerNOnpRqWejb0V9GqMrkc_wfosARbTh_79pvf_GGx18SrovNWqC_JnZqnm4XFr/exec";
     const ATTENDANCE_BASE_URL = new URL('attendance.html', window.location.href).href;
 
     let allEventsList = [];
     let allAttendanceList = [];
+    let allAccountsList = [];
     let selectedEventId = null;
 
     const PAGE_SIZE = 10;
+    // Số ngày tối đa (tính từ lúc tạo) mà hoạt động còn được phép xóa
+    const DELETE_LOCK_DAYS = 7;
     let currentTablePage = 1;
     let currentActivityListPage = 1;
     let currentAttendanceDetailPage = 1;
@@ -875,8 +878,67 @@
         lat: cleanCoordinate(rawLat) || defaultCoords[0].toString(),
         lng: cleanCoordinate(rawLng) || defaultCoords[1].toString(),
         radius: parseFloat(e.radius || e.Radius) || 100,
-        maxPerDevice: Number(e.maxPerDevice || e.MaxPerDevice) || 1
+        maxPerDevice: Number(e.maxPerDevice || e.MaxPerDevice) || 1,
+        // Thời điểm tạo hoạt động (nếu máy chủ có trả về)
+        createdAt: e.createdAt || e.CreatedAt || e.ngayTao || e.NgayTao || e.timestamp || e.Timestamp || ''
       };
+    }
+
+    // ===== KHÓA XÓA HOẠT ĐỘNG SAU 7 NGÀY KỂ TỪ KHI TẠO =====
+    // Đọc ngày ở các dạng: ISO (2026-12-19T08:00:00Z), yyyy-mm-dd [HH:mm[:ss]], dd/mm/yyyy [HH:mm[:ss]]
+    function parseDateSafe(value) {
+      if (!value) return null;
+      if (value instanceof Date) return isNaN(value) ? null : value;
+      const s = String(value).trim();
+
+      let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ ,T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+      if (m) {
+        const d = new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+        return isNaN(d) ? null : d;
+      }
+
+      m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+      if (m) {
+        const d = new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+        return isNaN(d) ? null : d;
+      }
+
+      const d = new Date(s);
+      return isNaN(d) ? null : d;
+    }
+
+    // Ưu tiên ngày tạo; nếu trống thì đọc từ mã EVT-yyyyMMdd-XXXX; cuối cùng mới dùng ngày tổ chức
+    function getEventCreatedDate(event) {
+      const fromField = parseDateSafe(event.createdAt);
+      if (fromField) return fromField;
+      const m = String(event.id || '').match(/^EVT-(\d{4})(\d{2})(\d{2})-/);
+      if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+      return parseDateSafe(event.ngay);
+    }
+
+    function isCurrentUserAdmin() {
+      try {
+        const u = JSON.parse(sessionStorage.getItem('currentUser') || '{}');
+        return String(u.role || '').toLowerCase() === 'admin';
+      } catch (err) { return false; }
+    }
+
+    function getCurrentUsername() {
+      try {
+        const u = JSON.parse(sessionStorage.getItem('currentUser') || '{}');
+        return u.username || u.user || '';
+      } catch (err) { return ''; }
+    }
+
+    function getDaysSinceCreated(event) {
+      const created = getEventCreatedDate(event);
+      if (!created) return null;
+      return (Date.now() - created.getTime()) / (24 * 60 * 60 * 1000);
+    }
+
+    function isEventDeleteLocked(event) {
+      const days = getDaysSinceCreated(event);
+      return days !== null && days > DELETE_LOCK_DAYS;
     }
 
     function normalizeAttendance(a) {
@@ -958,6 +1020,7 @@
 
       const startIndex = (currentTablePage - 1) * PAGE_SIZE;
       const pageData = filteredTableEvents.slice(startIndex, startIndex + PAGE_SIZE);
+      const isAdmin = isCurrentUserAdmin();
 
       tbody.innerHTML = pageData.map(e => {
         const isOpen = (e.trangThai === 'Mở');
@@ -984,7 +1047,11 @@
               <button class="btn btn-sm ${toggleBtnClass} me-1" onclick="toggleEventStatus('${e.id}', '${e.trangThai}')" title="Thay đổi trạng thái">${toggleBtnText}</button>
               <button class="btn btn-sm btn-outline-primary me-1" onclick="showQRModal('${e.id}', '${safeTitle}')"><i class="bi bi-qr-code"></i> Mã QR</button>
               <button class="btn btn-sm btn-outline-warning me-1" onclick="openEditModal('${e.id}')"><i class="bi bi-pencil"></i> Sửa</button>
-              <button class="btn btn-sm btn-outline-danger" onclick="deleteEvent('${e.id}')"><i class="bi bi-trash"></i></button>
+              ${isEventDeleteLocked(e) && isAdmin
+                ? `<button class="btn btn-sm btn-outline-danger" onclick="deleteEvent('${e.id}')" title="Đã quá ${DELETE_LOCK_DAYS} ngày - Admin cần xác nhận mật khẩu để xóa"><i class="bi bi-shield-lock"></i></button>`
+                : isEventDeleteLocked(e)
+                ? `<span class="d-inline-block" tabindex="0" title="Đã quá ${DELETE_LOCK_DAYS} ngày kể từ khi tạo, không thể xóa"><button class="btn btn-sm btn-outline-secondary" disabled style="pointer-events: none;"><i class="bi bi-lock-fill"></i></button></span>`
+                : `<button class="btn btn-sm btn-outline-danger" onclick="deleteEvent('${e.id}')" title="Xóa hoạt động"><i class="bi bi-trash"></i></button>`}
             </td>
           </tr>
         `;
@@ -1019,7 +1086,7 @@
             ${e.trangThai === 'Mở' ? '<span class="badge bg-success">Đang Mở</span>' : '<span class="badge bg-secondary">Đã Khóa</span>'}
           </td>
           <td class="text-end">
-            <button class="btn btn-sm btn-primary fw-bold px-3" onclick="selectActivity('${e.id}', '${e.tenHoatDong}')">
+            <button class="btn btn-sm btn-primary fw-bold px-3" onclick="selectActivity('${e.id}')">
               <i class="bi bi-eye me-1"></i> Xem danh sách
             </button>
           </td>
@@ -1199,8 +1266,11 @@
       document.getElementById('kpiTotalAttendance').innerText = allAttendanceList.length;
     }
 
-    function selectActivity(eventId, eventName) {
+    function selectActivity(eventId) {
       selectedEventId = eventId;
+      // Lấy tên từ danh sách thay vì truyền qua onclick (tránh lỗi khi tên có dấu nháy)
+      const evt = allEventsList.find(x => String(x.id) === String(eventId));
+      const eventName = evt ? evt.tenHoatDong : '';
       document.getElementById('selectedEventTitle').innerHTML = `<i class="bi bi-person-lines-fill me-2"></i>Chi Tiết Điểm Danh: <span class="text-dark">${eventName} (${eventId})</span>`;
       document.getElementById('attendanceEventListView').classList.add('d-none');
       document.getElementById('attendanceDetailView').classList.remove('d-none');
@@ -1404,21 +1474,53 @@
     });
 
     async function deleteEvent(eventId) {
-      const confirm = await Swal.fire({
-        title: 'Xác nhận xóa?',
-        text: `Bạn có chắc chắn muốn xóa hoạt động ${eventId}?`,
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonText: 'Xóa ngay',
-        cancelButtonText: 'Hủy'
-      });
+      const targetEvent = allEventsList.find(e => String(e.id) === String(eventId));
+      const locked = targetEvent && isEventDeleteLocked(targetEvent);
+      const eventLabel = targetEvent ? `"${targetEvent.tenHoatDong}" (${eventId})` : eventId;
+
+      if (locked && !isCurrentUserAdmin()) {
+        Swal.fire('Không thể xóa', `Hoạt động ${eventLabel} đã được tạo quá ${DELETE_LOCK_DAYS} ngày nên không được phép xóa. Bạn có thể chuyển sang trạng thái Khóa, hoặc liên hệ Admin nếu cần xóa.`, 'warning');
+        return;
+      }
+
+      let confirm;
+      if (locked) {
+        // Admin xóa hoạt động quá hạn: bắt buộc nhập lại mật khẩu, máy chủ sẽ xác thực
+        confirm = await Swal.fire({
+          title: 'Xác nhận quyền Admin',
+          html: `Hoạt động ${eventLabel} đã tạo quá <b>${DELETE_LOCK_DAYS} ngày</b>.<br>Nhập mật khẩu Admin để xác nhận xóa.`,
+          icon: 'warning',
+          input: 'password',
+          inputPlaceholder: 'Mật khẩu Admin',
+          inputAttributes: { autocomplete: 'current-password' },
+          showCancelButton: true,
+          confirmButtonText: 'Xác nhận xóa',
+          cancelButtonText: 'Hủy',
+          confirmButtonColor: '#dc3545',
+          inputValidator: (v) => !v ? 'Vui lòng nhập mật khẩu!' : undefined
+        });
+      } else {
+        confirm = await Swal.fire({
+          title: 'Xác nhận xóa?',
+          text: `Bạn có chắc chắn muốn xóa hoạt động ${eventLabel}? Lưu ý: sau ${DELETE_LOCK_DAYS} ngày kể từ khi tạo, hoạt động sẽ không thể xóa nữa.`,
+          icon: 'warning',
+          showCancelButton: true,
+          confirmButtonText: 'Xóa ngay',
+          cancelButtonText: 'Hủy'
+        });
+      }
 
       if (confirm.isConfirmed) {
+        const payload = { action: "deleteEvent", eventId: eventId, id: eventId, username: getCurrentUsername() };
+        if (locked) payload.password = confirm.value;
+
+        Swal.fire({ title: 'Đang xóa...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
         try {
           const res = await fetch(API_URL, {
             method: "POST",
             headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify({ action: "deleteEvent", eventId: eventId, id: eventId })
+            body: JSON.stringify(payload)
           });
           const result = await res.json();
           if (result.success) {
@@ -1472,6 +1574,7 @@
       try {
         const data = await safeFetchJson(`${API_URL}?action=getAccounts`);
         const accountsList = data.accounts || data.data || [];
+        allAccountsList = accountsList;
 
         if (data.success && Array.isArray(accountsList)) {
           if (accountsList.length === 0) {
@@ -1490,7 +1593,7 @@
                 <td>${role === 'admin' ? '<span class="badge bg-danger">Admin</span>' : '<span class="badge bg-warning text-dark">Quản lý</span>'}</td>
                 <td><code>••••••••</code></td>
                 <td class="text-end">
-                  <button class="btn btn-sm btn-outline-warning me-1" onclick="openEditAccountModal('${username}', '${acc.fullName || ''}', '${role}')"><i class="bi bi-pencil"></i> Sửa</button>
+                  <button class="btn btn-sm btn-outline-warning me-1" onclick="openEditAccountModal(${index})"><i class="bi bi-pencil"></i> Sửa</button>
                   <button class="btn btn-sm btn-outline-danger" onclick="deleteAccount('${username}')" ${username === 'admin' ? 'disabled' : ''}><i class="bi bi-trash"></i></button>
                 </td>
               </tr>
@@ -1538,7 +1641,13 @@
       }
     });
 
-    function openEditAccountModal(username, fullName, role) {
+    // Nhận vị trí trong danh sách thay vì chuỗi (tránh lỗi khi họ tên có dấu nháy)
+    function openEditAccountModal(index) {
+      const acc = allAccountsList[index];
+      if (!acc) return;
+      const username = acc.username || acc.user || '';
+      const fullName = acc.fullName || '';
+      const role = String(acc.role || '').toLowerCase();
       document.getElementById('editAccUser').value = username;
       document.getElementById('editAccFullName').value = fullName;
       document.getElementById('editAccPass').value = '';
