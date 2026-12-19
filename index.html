@@ -69,6 +69,7 @@
         <a class="navbar-brand fw-bold" href="#"><i class="bi bi-qr-code-scan me-2"></i>Hệ thống Quản lý điểm danh hoạt động <br>của Đoàn Thanh niên - Hội Sinh viên Trường Cao đẳng Cần Thơ</a>
         <div class="d-flex align-items-center gap-3">
           <span class="text-white small" id="currentUserDisplay"><i class="bi bi-person-circle me-1"></i> Xin chào</span>
+          <span id="versionBadge" class="badge bg-secondary">đang kiểm tra...</span>
           <button class="btn btn-outline-light btn-sm" onclick="logout('manual')">
             <i class="bi bi-box-arrow-right me-1"></i> Đăng xuất
           </button>
@@ -597,7 +598,7 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
   <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbxsVGhJygMHEnY5U3ciMlOAVJS7xnbkwzgSEDlkXi0zJeoXXL2AOyfJyoITLVS_2JDQMQ/exec";
+    const API_URL = "https://script.google.com/macros/s/AKfycbx4AvnWip2NY_pwwhhoS-CXDhTXUWoypeKD5yklPBtI5wUcPbBn90NCm30dBAS5zw-uLA/exec";
     const ATTENDANCE_BASE_URL = new URL('attendance.html', window.location.href).href;
 
     let allEventsList = [];
@@ -605,6 +606,7 @@
     let allAccountsList = [];
     let selectedEventId = null;
 
+    const APP_VERSION = "2026-12-19-khoa-xoa"; // Phải trùng với APP_VERSION trong Code.gs
     const PAGE_SIZE = 10;
     // Số ngày tối đa (tính từ lúc tạo) mà hoạt động còn được phép xóa
     const DELETE_LOCK_DAYS = 7;
@@ -663,6 +665,7 @@
       document.getElementById('adminApp').classList.remove('d-none');
       
       loadDashboard();
+      checkServerVersion();
       if (userRole === 'admin') {
         loadAccountsTable();
       }
@@ -700,6 +703,31 @@
       window.removeEventListener('keypress', resetInactivityTimer);
       window.removeEventListener('click', resetInactivityTimer);
       window.removeEventListener('scroll', resetInactivityTimer);
+    }
+
+    // Kiểm tra máy chủ Apps Script đã được triển khai bản mới chưa
+    async function checkServerVersion() {
+      const badge = document.getElementById('versionBadge');
+      let serverVersion = '';
+      try {
+        const data = await safeFetchJson(`${API_URL}?action=version`);
+        serverVersion = data.version || '';
+      } catch (err) { /* bản cũ trả về dữ liệu khác hoặc lỗi */ }
+
+      const ok = serverVersion === APP_VERSION;
+      console.log('[Phiên bản] Giao diện:', APP_VERSION, '| Máy chủ:', serverVersion || '(bản cũ)');
+      if (badge) {
+        badge.className = 'badge ms-2 ' + (ok ? 'bg-light text-success' : 'bg-danger');
+        badge.innerText = ok ? `v${APP_VERSION}` : 'Máy chủ chưa cập nhật!';
+        badge.title = `Giao diện: ${APP_VERSION} | Máy chủ: ${serverVersion || 'bản cũ (chưa triển khai Code.gs mới)'}`;
+      }
+      if (!ok) {
+        Swal.fire({
+          icon: 'warning',
+          title: 'Máy chủ đang chạy bản cũ',
+          html: `Apps Script chưa được triển khai <b>Code.gs</b> mới nên chức năng chặn xóa chưa có hiệu lực ở máy chủ.<br><br>Vào Apps Script → <b>Triển khai → Quản lý triển khai → ✏️ Sửa → Phiên bản: Phiên bản mới → Triển khai</b>.`
+        });
+      }
     }
 
     function showDefaultTab() {
